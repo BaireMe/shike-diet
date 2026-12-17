@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>「我想吃」分析页优化 Demo</title>
+<style>
+:root {
+  --bg: #f4f0e6;
+  --surface: #fffdf8;
+  --surface-2: #f7f3e9;
+  --surface-3: #f0ebdf;
+  --ink: #18251f;
+  --ink-2: #3b4942;
+  --muted: #657067;
+  --muted-2: #879087;
+  --line: rgba(24, 37, 31, 0.09);
+  --line-strong: rgba(24, 37, 31, 0.16);
+  --forest: #173d2f;
+  --forest-2: #215844;
+  --lime: #d7f27a;
+  --lime-2: #eaf9b9;
+  --lime-3: #f4fcd9;
+  --lime-ink: #2b4413;
+  --coral: #f26b3a;
+  --coral-deep: #c94e23;
+  --coral-soft: #fde8dd;
+  --amber: #e2a43b;
+  --amber-soft: #fbf0dc;
+  --good: #2f7a5b;
+  --warn: #b4531f;
+  --danger: #c7432f;
+  --shadow-sm: 0 1px 2px rgba(24, 37, 31, 0.03), 0 4px 14px rgba(24, 37, 31, 0.045);
+  --shadow-md: 0 12px 34px rgba(24, 37, 31, 0.09);
+  --shadow-lg: 0 24px 70px rgba(10, 24, 18, 0.18);
+  --radius-lg: 24px;
+  --radius-md: 18px;
+  --font-sans: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-num: "DIN Alternate", "Bahnschrift", "Avenir Next", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(520px 360px at 88% -6%, rgba(215, 242, 122, 0.34), transparent 62%),
+    radial-gradient(460px 320px at -4% 22%, rgba(242, 107, 58, 0.07), transparent 60%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  padding: 26px 16px 48px;
+}
+.demo-wrap { max-width: 472px; margin: 0 auto; }
+.demo-intro { margin-bottom: 16px; }
+.demo-kicker {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: 999px; background: var(--forest); color: var(--lime);
+  font-size: 10.5px; font-weight: 800; letter-spacing: 0.03em;
+}
+.demo-intro h1 { margin: 10px 0 4px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.demo-intro p { margin: 0; font-size: 12px; line-height: 1.65; color: var(--muted); }
+.scene-switch { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 16px; }
+.scene-btn {
+  height: 34px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2);
+  font-family: var(--font-sans); font-size: 12px; font-weight: 700;
+  transition: all 0.15s;
+}
+.scene-btn:hover { border-color: var(--forest-2); }
+.scene-btn.active { background: var(--forest); border-color: var(--forest); color: var(--lime); }
+
+/* ============ Sheet (demo) ============ */
+.sheet {
+  position: relative; border-radius: 28px; background: var(--surface);
+  box-shadow: var(--shadow-lg); border: 1px solid var(--line); overflow: hidden;
+}
+.sheet-bar { position: relative; display: flex; align-items: center; justify-content: center; height: 42px; }
+.sheet-bar .handle { width: 38px; height: 4px; border-radius: 999px; background: var(--line-strong); }
+.sheet-close {
+  position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+  width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--surface-2); color: var(--ink-2);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.sheet-close:hover { background: var(--surface-3); }
+.sheet-body { padding: 2px 18px 20px; }
+
+/* food header */
+.food-head { display: flex; flex-direction: column; gap: 8px; }
+.food-top { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; }
+.food-top h2 { margin: 0; font-size: 25px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.2; }
+.portion-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.portion-chips {
+  display: inline-flex; align-items: center; gap: 3px; padding: 3px;
+  border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line);
+}
+.chip {
+  height: 28px; padding: 0 8px; border-radius: 999px; cursor: pointer; border: 0;
+  background: transparent; color: var(--ink-2);
+  font-family: var(--font-sans); font-size: 11px; font-weight: 700; white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.chip:hover { background: var(--surface-3); }
+.chip.active { background: var(--forest); color: var(--lime); }
+.chip.active:hover { background: var(--forest); }
+.grams-wrap {
+  display: inline-flex; align-items: center; gap: 3px;
+  height: 34px; padding: 0 9px; border-radius: 11px; border: 1px solid var(--line-strong); background: var(--surface);
+  font-size: 10.5px; color: var(--muted); font-weight: 700;
+}
+.grams-wrap:focus-within { border-color: var(--forest); box-shadow: 0 0 0 3px rgba(23, 61, 47, 0.1); }
+.grams-wrap input {
+  width: 42px; height: 28px; border: 0; background: transparent; padding: 0; text-align: right;
+  font-family: var(--font-num); font-size: 13.5px; font-weight: 800; color: var(--ink);
+}
+.grams-wrap input:focus { outline: none; }
+.grams-wrap input::-webkit-outer-spin-button, .grams-wrap input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.grams-wrap input[type="number"] { -moz-appearance: textfield; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.tag {
+  display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 9px;
+  border-radius: 999px; font-size: 10.5px; font-weight: 800; white-space: nowrap;
+}
+.tag.good { background: var(--lime-2); color: var(--lime-ink); }
+.tag.warn { background: var(--coral-soft); color: var(--coral-deep); }
+
+/* impact card */
+.impact-card { border: 1px solid var(--line); border-radius: 22px; background: var(--surface); padding: 13px; margin-top: 13px; }
+.impact-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px 10px; }
+.impact-head strong { font-size: 12.5px; font-weight: 800; color: var(--ink); letter-spacing: 0.01em; }
+.impact-head span { font-size: 10.5px; font-weight: 700; color: var(--muted); }
+
+/* heat hero */
+.heat-hero { background: var(--forest); color: #fff; border-radius: 17px; padding: 13px 13px 11px; }
+.heat-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.heat-label { font-size: 10.5px; font-weight: 700; color: rgba(255, 255, 255, 0.62); }
+.heat-value { font-family: var(--font-num); font-size: 30px; font-weight: 700; line-height: 1.05; color: var(--lime); margin-top: 2px; letter-spacing: -0.01em; }
+.heat-value em { font-style: normal; font-family: var(--font-sans); font-size: 11.5px; font-weight: 700; margin-left: 4px; color: rgba(215, 242, 122, 0.78); }
+.heat-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding-top: 1px; }
+.heat-status { font-size: 12px; font-weight: 800; line-height: 1.3; text-align: right; }
+.heat-status.good { color: var(--lime); }
+.heat-status.warn { color: #ffd68a; }
+.heat-status.bad { color: #ffb297; }
+.heat-sub { font-size: 10px; font-weight: 600; color: rgba(255, 255, 255, 0.56); text-align: right; }
+.sugar-pill {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.82); font-size: 10px; font-weight: 700; white-space: nowrap;
+}
+.sugar-pill b { font-family: var(--font-num); font-size: 11px; color: #fff; }
+.sugar-pill.over { background: rgba(242, 107, 58, 0.72); color: #fff; }
+.sugar-pill.over b { color: #fff; }
+
+/* bar (shared anatomy: heat on dark + 3 macro bars on light) */
+.bar { position: relative; display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--surface-3); margin-top: 10px; }
+.bar .seg { height: 100%; flex-shrink: 0; transition: width 0.22s ease; }
+.bar .seg.consumed { background: var(--forest); }
+.bar .seg.add.good { background: var(--lime); }
+.bar .seg.add.warn { background: var(--amber); }
+.bar .seg.add.bad { background: var(--coral); }
+.bar .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(24, 37, 31, 0.34); z-index: 2; }
+.bar.on-dark { margin-top: 11px; background: rgba(255, 255, 255, 0.15); }
+.bar.on-dark .seg.consumed { background: rgba(215, 242, 122, 0.55); }
+.bar.on-dark .seg.add.good { background: var(--lime); }
+.bar.on-dark .seg.add.warn { background: var(--amber); }
+.bar.on-dark .seg.add.bad { background: var(--coral); }
+.bar.on-dark .tick { background: rgba(255, 255, 255, 0.55); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 11px; margin-top: 7px; font-size: 10px; font-weight: 600; line-height: 1.4; }
+.legend.on-dark { color: rgba(255, 255, 255, 0.66); }
+.legend.on-light { color: var(--muted); }
+.legend .dot { display: inline-block; width: 7px; height: 8px; border-radius: 3px; margin-right: 3px; vertical-align: middle; }
+.legend .dot.consumed { background: var(--forest); }
+.legend .dot.add.good { background: var(--lime); }
+.legend .dot.add.warn { background: var(--amber); }
+.legend .dot.add.bad { background: var(--coral); }
+.legend.on-dark .dot.consumed { background: rgba(215, 242, 122, 0.55); }
+.legend b { font-family: var(--font-num); font-weight: 700; color: inherit; }
+
+/* inline legend dots for macro rows */
+.m-info .dot { display: inline-block; width: 6px; height: 8px; border-radius: 2px; margin-right: 3px; vertical-align: middle; flex-shrink: 0; }
+.m-info .dot.consumed { background: var(--forest); }
+.m-info .dot.add.good { background: #b6d64e; }
+.m-info .dot.add.warn { background: var(--amber); }
+.m-info .dot.add.bad { background: var(--coral); }
+
+/* macro bars */
+.macro-bars { margin-top: 5px; }
+.m-row { padding: 12px 2px 11px; border-top: 1px solid var(--line); }
+.m-row:first-child { border-top: 0; margin-top: 2px; padding-top: 10px; }
+.m-row:last-child { padding-bottom: 2px; }
+.m-head { display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; flex-wrap: wrap; }
+.m-info { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; min-width: 0; }
+.m-name { font-size: 12.5px; font-weight: 800; color: var(--ink); }
+.m-this {
+  display: inline-flex; align-items: center;
+  font-family: var(--font-sans); font-size: 11px; font-weight: 800; color: var(--forest);
+}
+.m-this b { font-family: var(--font-num); font-size: 12.5px; font-weight: 700; margin-left: 3px; }
+.m-meta { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.m-meta b { font-family: var(--font-num); font-size: 11px; font-weight: 700; color: var(--ink-2); margin-left: 3px; }
+.m-status { font-size: 11px; font-weight: 800; white-space: nowrap; margin-left: auto; }
+.m-row .bar { margin-top: 8px; }
+.m-status.good { color: var(--good); }
+.m-status.warn { color: var(--warn); }
+.m-status.bad { color: var(--danger); }
+.m-status.neutral { color: var(--muted); }
+
+/* advice */
+.advice { margin-top: 11px; padding: 13px 14px 13px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); }
+.advice-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.advice-badge { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+.advice-pos { font-size: 10.5px; font-weight: 800; padding: 4px 8px; border-radius: 999px; }
+.advice p { margin: 8px 0 0; font-size: 12.5px; line-height: 1.65; color: var(--ink-2); }
+.advice.level-recommend { background: var(--forest); border-color: var(--forest); }
+.advice.level-recommend .advice-badge { background: var(--lime); color: var(--forest); }
+.advice.level-recommend .advice-pos { background: rgba(215, 242, 122, 0.18); color: var(--lime); }
+.advice.level-recommend p { color: rgba(255, 255, 255, 0.92); }
+.advice.level-recommend .advice-notes { border-top-color: rgba(255, 255, 255, 0.14); }
+.advice.level-recommend .advice-note { color: rgba(255, 255, 255, 0.8); }
+.advice.level-ok .advice-badge { background: var(--lime-2); color: var(--lime-ink); }
+.advice.level-reduce { background: var(--amber-soft); border-color: rgba(226, 164, 59, 0.35); }
+.advice.level-reduce .advice-badge { background: var(--amber); color: #fff; }
+.advice.level-avoid { background: var(--coral-soft); border-color: rgba(201, 78, 35, 0.28); }
+.advice.level-avoid .advice-badge { background: var(--coral-deep); color: #fff; }
+.advice-notes { margin-top: 9px; padding-top: 8px; border-top: 1px solid rgba(24, 37, 31, 0.08); display: flex; flex-direction: column; gap: 5px; }
+.advice-note { display: flex; align-items: flex-start; gap: 6px; font-size: 11.5px; line-height: 1.55; color: var(--ink-2); font-weight: 600; }
+.advice-note svg { flex-shrink: 0; margin-top: 2px; }
+.advice-note.warn { color: var(--warn); }
+.advice-note.info { color: var(--muted); }
+
+.footer-note { margin: 10px 2px 0; font-size: 10px; line-height: 1.55; color: var(--muted-2); text-align: center; }
+.actions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; height: 46px; border-radius: 999px; border: 1px solid transparent;
+  font-family: var(--font-sans); font-size: 13.5px; font-weight: 800; cursor: pointer;
+}
+.btn-lime { background: var(--lime); color: var(--forest); }
+.btn-lime:hover { background: #cdeb63; }
+.btn-outline { background: transparent; border-color: var(--line-strong); color: var(--ink-2); }
+.btn-outline:hover { border-color: var(--forest-2); background: var(--surface-2); }
+
+/* notes below demo */
+.demo-notes { margin-top: 18px; padding: 13px 14px; border-radius: 18px; background: rgba(255, 253, 248, 0.72); border: 1px dashed var(--line-strong); }
+.demo-notes h3 { margin: 0 0 7px; font-size: 12px; font-weight: 800; color: var(--ink-2); }
+.demo-notes ul { margin: 0; padding-left: 17px; display: flex; flex-direction: column; gap: 4px; }
+.demo-notes li { font-size: 11px; line-height: 1.65; color: var(--muted); }
+
+.toast {
+  position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 14px); opacity: 0;
+  background: var(--forest); color: #fff; font-size: 12px; font-weight: 600;
+  padding: 10px 16px; border-radius: 999px; box-shadow: var(--shadow-md); pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s; z-index: 20;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 380px) {
+  .sheet-body { padding-left: 14px; padding-right: 14px; }
+  .food-top { gap: 6px; }
+  .food-top h2 { font-size: 21px; }
+  .portion-group { gap: 4px; }
+  .portion-chips { padding: 2px; gap: 2px; }
+  .chip { padding: 0 6px; font-size: 10.5px; }
+  .grams-wrap { padding: 0 7px; gap: 2px; }
+  .grams-wrap input { width: 36px; font-size: 13px; }
+  .m-info { gap: 3px 5px; }
+  .m-name { font-size: 12px; }
+  .m-this { font-size: 10.5px; }
+  .m-this b { font-size: 12px; margin-left: 2px; }
+  .m-meta { font-size: 10px; }
+  .m-meta b { font-size: 10.5px; margin-left: 2px; }
+  .m-status { font-size: 10.5px; }
+}
+</style>
+</head>
+<body>
+<div class="demo-wrap">
+  <div class="demo-intro">
+    <span class="demo-kicker">可交互预览 · 未改正式版</span>
+    <h1>「我想吃」分析页优化 Demo</h1>
+    <p>切换下方场景查看不同建议状态；在弹窗里切换份量或修改克数，热量、蛋白质、碳水、脂肪四条进度条与建议会实时联动。</p>
+  </div>
+  <div class="scene-switch" role="tablist" aria-label="预览场景">
+    <button type="button" class="scene-btn active" data-scene="chicken">鸡胸肉 · 推荐吃</button>
+    <button type="button" class="scene-btn" data-scene="milktea">全糖奶茶 · 不建议吃</button>
+    <button type="button" class="scene-btn" data-scene="cake">芝士蛋糕 · 减量分食</button>
+  </div>
+
+  <div class="sheet" id="sheet" aria-label="我想吃分析结果预览">
+    <div class="sheet-bar">
+      <span class="handle" aria-hidden="true"></span>
+      <button type="button" class="sheet-close" id="closeBtn" aria-label="关闭预览">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </div>
+
+  <div class="demo-notes">
+    <h3>本次预览的调整点</h3>
+    <ul>
+      <li>去掉弹窗顶部的“想吃点什么”标题、AI 说明文字，以及“一份 · 约 150g”标签；份量调节移到食物名右侧，和食物名同一行。</li>
+      <li>热量、蛋白质、碳水、脂肪四条进度条聚合在一张「今日影响」卡片里；蛋白质、碳水、脂肪的“已摄入 / 这份 / 目标”并入标题行、与 +31g 并列，条形图下方不再单列图例。</li>
+      <li>去掉原先分散的后果文案卡片：数值对比交给四条条形图，建议与关键提醒（添加糖、后续不宜再进食）收进同一张建议卡。</li>
+      <li>页脚合并为一行 AI 估算说明与免责声明，保留「记一笔」和「换一个 / 重新分析」。</li>
+    </ul>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+  const TAG_META = {
+    high_protein: { label: '优质蛋白', kind: 'good' },
+    low_fat: { label: '低脂', kind: 'good' },
+    low_sugar: { label: '低添加糖', kind: 'good' },
+    whole_food: { label: '天然少加工', kind: 'good' },
+    high_fat: { label: '高脂', kind: 'warn' },
+    high_sugar: { label: '高糖', kind: 'warn' },
+    fried: { label: '油炸', kind: 'warn' },
+    processed: { label: '深加工', kind: 'warn' },
+  };
+  const POSITIVE_ORDER = ['high_protein', 'low_fat', 'low_sugar', 'whole_food'];
+  const NEGATIVE_ORDER = ['high_fat', 'high_sugar', 'fried', 'processed'];
+  const ICON = {
+    check: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg>',
+    alert: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 3 20h18z"/><path d="M12 10v4.5M12 17.4v.1"/></svg>',
+    info: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.6v.1"/></svg>',
+    plus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  };
+
+  const SCENES = {
+    chicken: {
+      day: {
+        budget: 2300,
+        targets: { protein: 160, carbs: 240, fat: 70, addedSugar: 25 },
+        consumed: { kcal: 1000, protein: 60, carbs: 70, fat: 20, addedSugar: 5 },
+      },
+      food: {
+        name: '鸡胸肉', portionLabel: '一份', grams: 150,
+        kcal: 170, protein: 31, fat: 3.6, carbs: 0, addedSugar: 0,
+        tags: ['high_protein', 'low_fat', 'low_sugar', 'whole_food'], confidence: 0.86,
+      },
+    },
+    milktea: {
+      day: {
+        budget: 2300,
+        targets: { protein: 160, carbs: 240, fat: 70, addedSugar: 25 },
+        consumed: { kcal: 2060, protein: 120, carbs: 150, fat: 50, addedSugar: 15 },
+      },
+      food: {
+        name: '全糖奶茶', portionLabel: '一杯', grams: 500,
+        kcal: 460, protein: 4, fat: 16, carbs: 72, addedSugar: 46,
+        tags: ['high_sugar', 'high_fat'], confidence: 0.8,
+      },
+    },
+    cake: {
+      day: {
+        budget: 2300,
+        targets: { protein: 160, carbs: 240, fat: 70, addedSugar: 25 },
+        consumed: { kcal: 1850, protein: 100, carbs: 180, fat: 38, addedSugar: 10 },
+      },
+      food: {
+        name: '芝士蛋糕', portionLabel: '一块', grams: 120,
+        kcal: 520, protein: 8, fat: 34, carbs: 48, addedSugar: 32,
+        tags: ['high_fat', 'high_sugar', 'processed'], confidence: 0.78,
+      },
+    },
+  };
+
+  let sceneKey = 'chicken';
+  let multiplier = 1;
+  let customGrams = null;
+  let toastTimer = null;
+
+  function fmtG(v) { const n = Number(v) || 0; return String(Math.round(n * 10) / 10); }
+  function fmtInt(v) { return String(Math.round(Number(v) || 0)); }
+  function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  function chosenGrams(food) {
+    const baseG = Math.max(1, Number(food.grams) || 100);
+    if (customGrams != null) return clamp(Math.round(Number(customGrams) || baseG), 1, 3000);
+    return clamp(Math.round(baseG * multiplier), 1, 3000);
+  }
+
+  function nutrientsFor(food, grams) {
+    const baseG = Math.max(1, Number(food.grams) || 100);
+    const ratio = grams / baseG;
+    return {
+      grams,
+      kcal: Math.round(food.kcal * ratio),
+      protein: Math.round(food.protein * ratio * 10) / 10,
+      fat: Math.round(food.fat * ratio * 10) / 10,
+      carbs: Math.round(food.carbs * ratio * 10) / 10,
+      addedSugar: Math.round(food.addedSugar * ratio * 10) / 10,
+    };
+  }
+
+  function healthTags(scene, n) {
+    const tags = new Set(scene.food.tags || []);
+    const kcal = Math.max(1, n.kcal);
+    const pShare = (n.protein * 4) / kcal;
+    const fShare = (n.fat * 9) / kcal;
+    if (n.protein >= 15 && pShare >= 0.30) tags.add('high_protein');
+    if (fShare > 0.45 || n.fat >= 20) tags.add('high_fat');
+    if (n.addedSugar >= 10 || (n.addedSugar * 4) / kcal >= 0.25) tags.add('high_sugar');
+    if (n.fat <= 8 && fShare <= 0.35) tags.add('low_fat');
+    if (n.addedSugar <= 5) tags.add('low_sugar');
+    if (tags.has('high_fat') || tags.has('fried')) tags.delete('low_fat');
+    if (tags.has('high_sugar')) tags.delete('low_sugar');
+    if (tags.has('fried') || tags.has('processed')) tags.delete('whole_food');
+    return tags;
+  }
+
+  function adviceFor(scene, n) {
+    const { day, food } = scene;
+    const t = day.targets;
+    const c = day.consumed;
+    const tags = healthTags(scene, n);
+    const negatives = NEGATIVE_ORDER.filter((k) => tags.has(k));
+    const blocking = ['high_fat', 'high_sugar', 'fried'].some((k) => tags.has(k));
+    const strongPositive = !blocking && (tags.has('high_protein') || (tags.has('whole_food') && tags.has('low_fat') && tags.has('low_sugar')));
+    const remBefore = day.budget - c.kcal;
+    const remAfter = remBefore - n.kcal;
+    const excess = Math.max(0, n.kcal - remBefore);
+    const alreadyOver = remBefore < 0;
+    const proteinAfter = c.protein + n.protein;
+    const fatAfter = c.fat + n.fat;
+    const carbsAfter = c.carbs + n.carbs;
+    const sugarAfter = c.addedSugar + n.addedSugar;
+
+    let level;
+    if (alreadyOver) level = 'avoid';
+    else if (excess <= 0) level = strongPositive ? 'recommend' : 'ok';
+    else if (excess <= 100) level = 'reduce';
+    else if (strongPositive && excess <= 250) level = 'reduce';
+    else level = 'avoid';
+    const title = level === 'recommend' ? '推荐吃' : level === 'ok' ? '可以吃' : level === 'reduce' ? (strongPositive ? '推荐减量吃' : '减量 / 分食') : '不建议吃';
+
+    let text;
+    if (level === 'recommend') {
+      if (tags.has('high_protein')) {
+        const extras = [tags.has('low_fat') ? '低脂' : '', tags.has('low_sugar') ? '低添加糖' : ''].filter(Boolean).join('、');
+        text = `推荐食用：${food.name}属于优质蛋白${extras ? '，' + extras : ''}${proteinAfter <= t.protein ? '，正好补足今日蛋白质缺口' : ''}。优先选无油少盐做法，按这份量吃即可。`;
+      } else {
+        text = '推荐食用：属于天然、低脂低糖的选择，解馋的同时不会给今天增加太多负担。';
+      }
+    } else if (level === 'ok') {
+      if (negatives.length) {
+        const tip = tags.has('high_sugar') ? '下次优先选无糖/半糖' : tags.has('fried') ? '下次可换烤/煮做法' : '注意控制份量';
+        text = `今天预算还够，可以少量解馋，但不建议经常吃；${tip}。`;
+      } else {
+        text = '在今日预算内可以吃，注意别影响正餐和蛋白质摄入，适量解馋就好。';
+      }
+    } else if (level === 'reduce') {
+      if (strongPositive) {
+        text = `营养方向不错${tags.has('high_protein') ? '（优质蛋白）' : ''}，但今天热量余量有限，建议减量后吃：比如只吃半份，或下一餐少些主食和油。`;
+      } else if (excess > 0) {
+        text = `只超出约 ${fmtInt(excess)} kcal，如果很想吃，建议减量或分食（如只吃一半、选小份），下一餐少油少主食来平衡。`;
+      } else {
+        text = '建议减量或分食，下一餐减少主食和油脂来平衡一下。';
+      }
+    } else {
+      if (strongPositive) {
+        text = `虽然是优质蛋白，但今天已经超出目标 ${fmtInt(Math.max(0, -remBefore))} kcal，建议改到明天再吃，或换成更小份。`;
+      } else if (excess > 0) {
+        text = `今天热量已经装不下这份了（会超约 ${fmtInt(excess)} kcal），建议先不吃，或换成更轻的替代：无糖茶、无糖酸奶、水果；真想吃可以明天留出预算。`;
+      } else {
+        text = '今天已经超出目标，建议先不吃，或换成无糖茶、水果、无糖酸奶等更轻的选择。';
+      }
+    }
+
+    const notes = [];
+    if (sugarAfter > t.addedSugar + 0.05) {
+      notes.push({ type: 'warn', text: `添加糖约 ${fmtG(n.addedSugar)}g，超过今日建议上限（≤${t.addedSugar}g）约 ${fmtG(sugarAfter - t.addedSugar)}g` });
+    } else if (n.addedSugar >= 10) {
+      notes.push({ type: 'warn', text: `添加糖约 ${fmtG(n.addedSugar)}g，占今日建议上限约 ${Math.round((n.addedSugar / t.addedSugar) * 100)}%，偏高` });
+    }
+    if (remAfter <= 0) {
+      notes.push({ type: 'warn', text: `吃完后今日热量预算${remAfter < 0 ? '会超支' : '正好用完'}，后续不宜再吃正餐或零食（喝水、无糖茶没问题）` });
+    } else if (remAfter < 150) {
+      notes.push({ type: 'info', text: `吃完只剩 ${fmtInt(remAfter)} kcal，后面尽量不要再加餐，下一餐清淡些。` });
+    }
+
+    return {
+      tags, negatives, strongPositive, level, title, text, notes,
+      remBefore, remAfter, excess, alreadyOver,
+      proteinAfter, fatAfter, carbsAfter, sugarAfter,
+      sugarOver: sugarAfter > t.addedSugar + 0.05,
+    };
+  }
+
+  function makeBar(opts) {
+    // opts: consumed, add, target, addTone, dark
+    const consumed = Math.max(0, Number(opts.consumed) || 0);
+    const add = Math.max(0, Number(opts.add) || 0);
+    const target = Math.max(0.0001, Number(opts.target) || 1);
+    const base = Math.max(target, consumed + add, 0.0001);
+    const cW = clamp((consumed / base) * 100, 0, 100);
+    const aW = clamp((add / base) * 100, 0, 100 - cW);
+    const tickLeft = clamp((target / base) * 100, 0, 100);
+    const showTick = target < base - 0.0001;
+    return `<div class="bar${opts.dark ? ' on-dark' : ''}" role="img" aria-label="${esc(opts.aria || '')}">
+      ${cW > 0 ? `<div class="seg consumed" style="width:${cW.toFixed(1)}%"></div>` : ''}
+      ${aW > 0 ? `<div class="seg add ${opts.addTone || 'good'}" style="width:${aW.toFixed(1)}%"></div>` : ''}
+      ${showTick ? `<span class="tick" style="left:${tickLeft.toFixed(1)}%"></span>` : ''}
+    </div>`;
+  }
+
+  function macroStatus(after, target, label) {
+    if (after > target + 0.05) {
+      const over = after - target;
+      const tone = over > Math.max(5, target * 0.1) ? 'bad' : 'warn';
+      return { text: `${label}超出 ${fmtG(over)}g`, tone, addTone: tone === 'bad' ? 'bad' : 'warn' };
+    }
+    const gap = Math.max(0, target - after);
+    return { text: label === '还差' ? `今日还差 ${fmtG(gap)}g` : `今日剩余 ${fmtG(gap)}g`, tone: label === '还差' ? 'good' : 'good', addTone: 'good' };
+  }
+
+  function render() {
+    const scene = SCENES[sceneKey];
+    const food = scene.food;
+    const c = scene.day.consumed;
+    const t = scene.day.targets;
+    const grams = chosenGrams(food);
+    const n = nutrientsFor(food, grams);
+    const adv = adviceFor(scene, n);
+
+    const tagList = [];
+    for (const k of POSITIVE_ORDER) if (adv.tags.has(k) && TAG_META[k]) tagList.push({ key: k, ...TAG_META[k] });
+    for (const k of NEGATIVE_ORDER) if (adv.tags.has(k) && TAG_META[k]) tagList.push({ key: k, ...TAG_META[k] });
+
+    const multActive = customGrams == null ? multiplier : null;
+
+    // heat
+    const heatTone = adv.level === 'recommend' ? 'good' : (adv.level === 'avoid' ? 'bad' : 'warn');
+    const heatStatusTone = adv.remAfter < 0 ? 'bad' : (adv.remAfter < 150 ? 'warn' : 'good');
+    const heatStatusText = adv.remAfter < 0
+      ? `超出 ${fmtInt(-adv.remAfter)} kcal`
+      : `吃完还剩 ${fmtInt(adv.remAfter)} kcal`;
+
+    // macros
+    const pStatusAfter = macroStatus(adv.proteinAfter, t.protein, '还差');
+    const pStatus = adv.proteinAfter > t.protein + 0.05
+      ? { ...pStatusAfter, text: `蛋白质超出 ${fmtG(adv.proteinAfter - t.protein)}g` }
+      : { ...pStatusAfter, text: `今日还差 ${fmtG(Math.max(0, t.protein - adv.proteinAfter))}g` };
+    const cStatus = adv.carbsAfter > t.carbs + 0.05
+      ? { ...macroStatus(adv.carbsAfter, t.carbs, '目标'), text: `碳水超出 ${fmtG(adv.carbsAfter - t.carbs)}g` }
+      : { ...macroStatus(adv.carbsAfter, t.carbs, '剩余'), text: `今日剩余 ${fmtG(Math.max(0, t.carbs - adv.carbsAfter))}g` };
+    const fStatus = adv.fatAfter > t.fat + 0.05
+      ? { ...macroStatus(adv.fatAfter, t.fat, '目标'), text: `脂肪超出 ${fmtG(adv.fatAfter - t.fat)}g` }
+      : { ...macroStatus(adv.fatAfter, t.fat, '剩余'), text: `今日剩余 ${fmtG(Math.max(0, t.fat - adv.fatAfter))}g` };
+
+    const adviceIcon = adv.level === 'recommend' ? ICON.check : adv.level === 'avoid' ? ICON.alert : ICON.info;
+
+    const html = `
+      <div class="food-head">
+        <div class="food-top">
+          <h2>${esc(food.name)}</h2>
+          <div class="portion-group">
+            <div class="portion-chips" role="group" aria-label="份量（份）">
+              ${[0.5, 1, 1.5, 2].map((m) => `<button type="button" class="chip${multActive === m ? ' active' : ''}" data-m="${m}">${m}份</button>`).join('')}
+            </div>
+            <label class="grams-wrap">
+              <input id="gramsInput" type="number" inputmode="numeric" min="1" max="3000" step="1" value="${grams}" aria-label="自定义克数">
+              <span>g</span>
+            </label>
+          </div>
+        </div>
+        ${tagList.length ? `<div class="tag-row">${tagList.map((x) => `<span class="tag ${x.kind}">${ICON[x.kind === 'good' ? 'check' : 'alert']} ${x.label}</span>`).join('')}</div>` : ''}
+      </div>
+
+      <div class="impact-card">
+        <div class="impact-head">
+          <strong>今日影响</strong>
+          <span>今日预算 ${fmtInt(scene.day.budget)} kcal</span>
+        </div>
+
+        <div class="heat-hero">
+          <div class="heat-top">
+            <div>
+              <div class="heat-label">这份热量</div>
+              <div class="heat-value">${fmtInt(n.kcal)}<em>kcal</em></div>
+            </div>
+            <div class="heat-side">
+              <span class="heat-status ${heatStatusTone}">${heatStatusText}</span>
+              <span class="sugar-pill${adv.sugarOver ? ' over' : ''}">添加糖 <b>${fmtG(n.addedSugar)}g</b></span>
+            </div>
+          </div>
+          ${makeBar({ consumed: c.kcal, add: n.kcal, target: scene.day.budget, addTone: heatTone, dark: true, aria: '热量今日进度条' })}
+          <div class="legend on-dark">
+            <span><i class="dot consumed"></i>已摄入 <b>${fmtInt(c.kcal)}</b></span>
+            <span><i class="dot add ${heatTone}"></i>这份 <b>${fmtInt(n.kcal)}</b></span>
+            <span>预算 <b>${fmtInt(scene.day.budget)}</b></span>
+          </div>
+        </div>
+
+        <div class="macro-bars">
+          <div class="m-row">
+            <div class="m-head">
+              <div class="m-info">
+                <span class="m-name">蛋白质</span>
+                <span class="m-this"><i class="dot add ${pStatus.addTone}"></i>这份<b>+${fmtG(n.protein)}g</b></span>
+                <span class="m-meta"><i class="dot consumed"></i>已摄入<b>${fmtG(c.protein)}g</b></span>
+                <span class="m-meta">目标<b>${fmtG(t.protein)}g</b></span>
+              </div>
+              <span class="m-status ${pStatus.tone}">${pStatus.text}</span>
+            </div>
+            ${makeBar({ consumed: c.protein, add: n.protein, target: t.protein, addTone: pStatus.addTone, aria: '蛋白质今日进度条' })}
+          </div>
+
+          <div class="m-row">
+            <div class="m-head">
+              <div class="m-info">
+                <span class="m-name">碳水化合物</span>
+                <span class="m-this"><i class="dot add ${cStatus.addTone}"></i>这份<b>+${fmtG(n.carbs)}g</b></span>
+                <span class="m-meta"><i class="dot consumed"></i>已摄入<b>${fmtG(c.carbs)}g</b></span>
+                <span class="m-meta">目标<b>${fmtG(t.carbs)}g</b></span>
+              </div>
+              <span class="m-status ${cStatus.tone}">${cStatus.text}</span>
+            </div>
+            ${makeBar({ consumed: c.carbs, add: n.carbs, target: t.carbs, addTone: cStatus.addTone, aria: '碳水化合物今日进度条' })}
+          </div>
+
+          <div class="m-row">
+            <div class="m-head">
+              <div class="m-info">
+                <span class="m-name">脂肪</span>
+                <span class="m-this"><i class="dot add ${fStatus.addTone}"></i>这份<b>+${fmtG(n.fat)}g</b></span>
+                <span class="m-meta"><i class="dot consumed"></i>已摄入<b>${fmtG(c.fat)}g</b></span>
+                <span class="m-meta">目标<b>${fmtG(t.fat)}g</b></span>
+              </div>
+              <span class="m-status ${fStatus.tone}">${fStatus.text}</span>
+            </div>
+            ${makeBar({ consumed: c.fat, add: n.fat, target: t.fat, addTone: fStatus.addTone, aria: '脂肪今日进度条' })}
+          </div>
+        </div>
+      </div>
+
+      <div class="advice level-${adv.level}">
+        <div class="advice-head">
+          <span class="advice-badge">${adviceIcon} ${esc(adv.title)}</span>
+          ${adv.strongPositive ? '<span class="advice-pos">营养友好</span>' : ''}
+        </div>
+        <p>${esc(adv.text)}</p>
+        ${adv.notes.length ? `<div class="advice-notes">${adv.notes.map((x) => `<div class="advice-note ${x.type}">${ICON[x.type === 'warn' ? 'alert' : 'info']}<span>${esc(x.text)}</span></div>`).join('')}</div>` : ''}
+      </div>
+
+      <p class="footer-note">AI 估算 · 置信度 ${Math.round((food.confidence || 0) * 100)}% · 仅供参考，不构成医疗或营养处方建议</p>
+
+      <div class="actions">
+        <button type="button" class="btn btn-lime" id="logBtn">${ICON.plus} 记一笔（${fmtInt(n.kcal)} kcal）</button>
+        <button type="button" class="btn btn-outline" id="resetBtn">换一个 / 重新分析</button>
+      </div>`;
+
+    const body = document.getElementById('sheetBody');
+    body.innerHTML = html;
+
+    // bind portion events
+    body.querySelectorAll('.chip[data-m]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        multiplier = Number(btn.dataset.m);
+        customGrams = null;
+        render();
+      });
+    });
+    const gi = document.getElementById('gramsInput');
+    if (gi) {
+      gi.addEventListener('change', () => {
+        let g = Math.round(Number(gi.value));
+        if (!Number.isFinite(g) || g < 1) g = food.grams;
+        customGrams = clamp(g, 1, 3000);
+        multiplier = null;
+        render();
+      });
+      gi.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); gi.blur(); } });
+    }
+    const logBtn = document.getElementById('logBtn');
+    if (logBtn) logBtn.addEventListener('click', () => showToast('Demo 预览：不会写入正式记录'));
+    const resetBtn = document.getElementById('resetBtn');
+    if (resetBtn) resetBtn.addEventListener('click', () => showToast('Demo 预览：正式版会回到输入状态'));
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  document.querySelectorAll('.scene-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sceneKey = btn.dataset.scene;
+      multiplier = 1;
+      customGrams = null;
+      document.querySelectorAll('.scene-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      render();
+    });
+  });
+  document.getElementById('closeBtn').addEventListener('click', () => showToast('Demo 预览：正式版会关闭弹窗'));
+
+  render();
+})();
+</script>
+</body>
+</html>

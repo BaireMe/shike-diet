@@ -1,0 +1,36 @@
+{
+  "id": "./",
+  "name": "食刻 · 健身饮食记录",
+  "short_name": "食刻",
+  "description": "为减脂增肌设计的健身饮食记录：常吃套餐一键记、AI 拍照估营养、每日营养进度与体重腰围趋势。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "theme_color": "#173D2F",
+  "background_color": "#173D2F",
+  "categories": ["health", "fitness", "food"],
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "记录饮食",
+      "short_name": "记录",
+      "description": "打开记录页，添加常吃套餐或拍照估算",
+      "url": "./index.html#add",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "趋势与打卡",
+      "short_name": "趋势",
+      "description": "查看体重、腰围与最近 7 天营养趋势",
+      "url": "./index.html#trends",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

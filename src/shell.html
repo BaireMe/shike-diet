@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>食刻 · 健身饮食记录</title>
+  <meta name="description" content="食刻：为减脂增肌设计的健身饮食记录 PWA。食物库与 AI 估算估营养、每日营养进度与体重腰围趋势，手机电脑自动同步。">
+  <meta name="theme-color" content="#173D2F">
+  <meta name="color-scheme" content="light">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="食刻">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <style>/*__CSS__*/</style>
+</head>
+<body>
+  <div id="bootScreen" class="boot-screen">
+    <div class="boot-mark bean" aria-hidden="true">
+      <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+        <rect width="64" height="64" rx="15" fill="#173d2f"/>
+        <circle cx="32" cy="32" r="21" fill="#1f4936"/>
+        <ellipse cx="26.2" cy="48.6" rx="4.3" ry="2.7" fill="#f2b705"/>
+        <ellipse cx="37.8" cy="48.6" rx="4.3" ry="2.7" fill="#f2b705"/>
+        <path d="M32 11c8.3 0 13 6.4 13 15.6V36c0 7.3-5.5 12-13 12s-13-4.7-13-12V26.6C19 17.4 23.7 11 32 11z" fill="#ffd93d"/>
+        <path d="M43.2 38.4 44.8 43.6" stroke="#f2b705" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <path d="M46.8 37.6c.9 0 1.6.5 2 1.3l4 7c.7 1.2-.1 2.7-1.5 2.7H42.3c-1.4 0-2.2-1.5-1.5-2.7l4-7c.4-.8 1.1-1.3 2-1.3z" fill="#fffdf8"/>
+        <rect x="44.4" y="44.6" width="4.8" height="4.2" rx="1.1" fill="#173d2f"/>
+        <circle cx="27.2" cy="27.6" r="2.3" fill="#173d2f"/>
+        <circle cx="36.8" cy="27.6" r="2.3" fill="#173d2f"/>
+        <circle cx="26.5" cy="26.9" r="0.75" fill="#fffdf8"/>
+        <circle cx="36.1" cy="26.9" r="0.75" fill="#fffdf8"/>
+        <circle cx="22.3" cy="33" r="2.1" fill="#f29b6e"/>
+        <circle cx="41.7" cy="33" r="2.1" fill="#f29b6e"/>
+        <ellipse cx="32" cy="38.2" rx="4.5" ry="5.3" fill="#173d2f"/>
+        <ellipse cx="32" cy="42.1" rx="3" ry="1.9" fill="#f26b3a"/>
+        <path d="M52.5 10.5l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z" fill="#ffd93d" opacity=".85"/>
+      </svg>
+    </div>
+    <div class="boot-name">食刻</div>
+    <div class="boot-sub">练得认真，吃得明白</div>
+    <div class="boot-loader" aria-hidden="true"><span></span></div>
+    <div id="bootStatus" class="boot-status">正在准备你的饮食记录…</div>
+  </div>
+
+  <div id="app" class="app" aria-hidden="true">
+    <aside id="sidebar" class="sidebar" aria-label="侧边导航"></aside>
+    <div class="main-wrap">
+      <header id="topbar" class="topbar"></header>
+      <main class="main" id="mainContent">
+        <section id="view-home" class="view" aria-label="今日"></section>
+        <section id="view-add" class="view" aria-label="记录饮食"></section>
+        <section id="view-trends" class="view" aria-label="趋势与打卡"></section>
+        <section id="view-me" class="view" aria-label="我的"></section>
+      </main>
+    </div>
+    <nav id="bottomNav" class="bottom-nav" aria-label="主导航"></nav>
+  </div>
+
+  <div id="sheetRoot" class="sheet-root" aria-hidden="true"></div>
+  <div id="confirmRoot" class="confirm-root" aria-hidden="true"></div>
+  <div id="wizardRoot" class="wizard-root" aria-hidden="true"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <input type="file" id="aiCameraInput" accept="image/*" capture="environment" hidden>
+  <input type="file" id="aiAlbumInput" accept="image/*" hidden>
+  <input type="file" id="importInput" accept="application/json,.json" hidden>
+
+  <noscript>
+    <div style="padding:32px;text-align:center;font-family:sans-serif">食刻需要开启 JavaScript 才能记录饮食。</div>
+  </noscript>
+
+  <!-- WorkBuddy 云 SDK（自托管，锁定版本 0.1.4-dev.7a7e653.202612091055，不依赖外部 CDN） -->
+  <script src="./vendor/workbuddy-cloud-sdk.js"></script>
+  <script>/*__JS__*/</script>
+</body>
+</html>

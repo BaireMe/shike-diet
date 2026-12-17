@@ -1,0 +1,5 @@
+# Local Android build configuration (not committed).
+# Copy this file to android/local.properties and set your Android SDK path.
+sdk.dir=/path/to/Android/Sdk
+# Windows example:
+# sdk.dir=C\:\\Users\\your-name\\AppData\\Local\\Android\\Sdk

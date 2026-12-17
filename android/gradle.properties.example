@@ -1,0 +1,5 @@
+# Local Gradle configuration (not committed).
+# Copy this file to android/gradle.properties and adjust as needed.
+# org.gradle.java.home=/path/to/jdk
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true

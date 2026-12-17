@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">食刻</string>
+    <string name="title_activity_main">食刻</string>
+    <string name="package_name">app.shike.diet</string>
+    <string name="custom_url_scheme">app.shike.diet</string>
+    <string name="shortcut_record_food">记录饮食</string>
+    <string name="shortcut_record_food_long">打开记录页，添加这一餐</string>
+    <string name="shortcut_record_weight">记录体重</string>
+    <string name="shortcut_record_weight_long">记录今天的体重与腰围</string>
+    <string name="shortcut_trends">趋势与打卡</string>
+    <string name="shortcut_trends_long">查看体重、腰围和热量趋势</string>
+</resources>

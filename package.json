@@ -1,0 +1,23 @@
+{
+  "name": "shike-diet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "食刻 · 健身饮食记录 PWA + Capacitor Android shell",
+  "scripts": {
+    "build:web": "node scripts/build.mjs",
+    "build:app": "node scripts/build-app.mjs",
+    "sync:android": "npx cap sync android",
+    "apk:debug": "cd android && gradlew.bat assembleDebug",
+    "apk:release": "cd android && gradlew.bat assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/app": "^6.0.3",
+    "@capacitor/browser": "^6.0.6",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
+    "@capacitor/local-notifications": "^6.1.3",
+    "@capacitor/splash-screen": "^6.0.4",
+    "@capacitor/status-bar": "^6.0.3"
+  }
+}

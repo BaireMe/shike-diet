@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="record_food"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_record_food"
+        android:shortcutLongLabel="@string/shortcut_record_food_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="shike://add"
+            android:targetPackage="app.shike.diet"
+            android:targetClass="app.shike.diet.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="record_weight"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_record_weight"
+        android:shortcutLongLabel="@string/shortcut_record_weight_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="shike://weight"
+            android:targetPackage="app.shike.diet"
+            android:targetClass="app.shike.diet.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="trends"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_trends"
+        android:shortcutLongLabel="@string/shortcut_trends_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="shike://trends"
+            android:targetPackage="app.shike.diet"
+            android:targetClass="app.shike.diet.MainActivity" />
+    </shortcut>
+
+</shortcuts>

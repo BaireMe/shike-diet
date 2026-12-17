@@ -1,0 +1,30 @@
+{
+  "appId": "app.shike.diet",
+  "appName": "食刻",
+  "webDir": "www",
+  "backgroundColor": "#f4f0e6",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 900,
+      "launchAutoHide": true,
+      "backgroundColor": "#173D2F",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false,
+      "androidSplashResourceName": "splash",
+      "splashFullScreen": true,
+      "splashImmersive": false
+    },
+    "StatusBar": {
+      "overlaysWebView": false,
+      "style": "LIGHT",
+      "backgroundColor": "#f4f0e6"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_shike",
+      "iconColor": "#173D2F"
+    }
+  }
+}
