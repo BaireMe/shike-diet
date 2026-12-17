@@ -2046,6 +2046,7 @@ const CLOUD_TABLE = 'diet_state';
 const AI_DEFAULT_LIMIT = 8;
 const STORAGE_PREFIX = 'shike_state_v1_';
 const LAST_SESSION_KEY = 'shike_last_session_v1';
+const AUTHORIZED_PHONES_KEY = 'shike-authorized-phones-v1';
 const APP_ID = 'shike';
 
 /* publicConfig returned by WorkBuddy Cloud Service activation.
@@ -2056,6 +2057,15 @@ const PUBLIC_CONFIG = Object.freeze({
   oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
   publishableKey: 'wbpk_RVJ4Nc9Q5Kfo3AhMsP26Fq_csVjQ48WjNG4KvIeLAvV5BSJmkXHxqmb',
 });
+
+/* 新手机号首次验证码注册需要的邀请码（可配置多个；比较时忽略大小写与首尾空格）。
+   仅作为非私有版本的前端注册入口门槛；私有版本改由云数据库 RPC 校验，发布前请替换默认值。 */
+const INVITE_CODES = Object.freeze(['SHIKE2026']);
+
+/* 版本类型：private = 站长私有版本（使用个人云服务与云数据库邀请码 RPC）；
+   public / 其他版本 = 不调用私有云数据库 RPC，保持原有本地逻辑。 */
+const APP_EDITION = 'private';
+const CLOUD_INVITE_RPC_ENABLED = APP_EDITION === 'private';
 
 const MEALS = {
   breakfast: { label: '早餐', icon: 'sun', accent: '#c07a18', soft: '#fbf0dc' },
@@ -3066,6 +3076,146 @@ function incrementAiUsage() {
 
 /* ---------- local persistence ---------- */
 function stateKey(uid) { return uid ? `${STORAGE_PREFIX}${uid}` : `${STORAGE_PREFIX}guest`; }
+
+function normalizePhoneDigits(value) {
+  let digits = String(value || '').replace(/\D/g, '');
+  if (digits.length === 13 && digits.startsWith('86')) digits = digits.slice(2);
+  if (digits.length === 15 && digits.startsWith('0086')) digits = digits.slice(4);
+  return digits;
+}
+
+function normalizeInviteCode(value) {
+  return String(value || '').trim().toUpperCase();
+}
+
+function isValidInviteCode(value) {
+  const code = normalizeInviteCode(value);
+  if (!code) return false;
+  return INVITE_CODES.some((item) => normalizeInviteCode(item) === code);
+}
+
+function readAuthorizedPhones() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(AUTHORIZED_PHONES_KEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw.map((item) => normalizePhoneDigits(item)).filter((item) => /^1\d{10}$/.test(item));
+  } catch (e) {
+    return [];
+  }
+}
+
+function isPhoneAuthorized(phone) {
+  const digits = normalizePhoneDigits(phone);
+  return !!digits && readAuthorizedPhones().includes(digits);
+}
+
+function markPhoneAuthorized(phone) {
+  const digits = normalizePhoneDigits(phone);
+  if (!/^1\d{10}$/.test(digits)) return;
+  const list = readAuthorizedPhones();
+  if (list.includes(digits)) return;
+  list.push(digits);
+  try {
+    localStorage.setItem(AUTHORIZED_PHONES_KEY, JSON.stringify(list));
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------- cloud invite RPC (private edition only) ---------- */
+const INVITE_RPC_NAMES = Object.freeze({
+  check: 'is_phone_authorized',
+  validate: 'validate_invite_code',
+  authorize: 'authorize_phone_with_invite',
+});
+
+function inviteRpcErrorText(err) {
+  const code = String(err && (err.code || (err.error && err.error.code)) || '');
+  const msg = String(err && (err.message || err.error_description || (err.error && err.error.message)) || '');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return '网络不可用，请检查网络后重试';
+  if (code === 'PGRST202' || /could not find the function|function .* does not exist/i.test(msg)) {
+    return '云端邀请码校验尚未就绪，请稍后重试';
+  }
+  if (code === '42501' || /permission denied/i.test(msg)) return '没有权限校验邀请码，请联系管理员';
+  if (/failed to fetch|networkerror|network request failed|load failed|timeout|timed out/i.test(msg)) {
+    return '网络不可用或连接超时，请检查网络后重试';
+  }
+  return '邀请码校验失败，请稍后重试';
+}
+
+function parseInviteRpcPayload(raw) {
+  let payload = raw;
+  if (Array.isArray(payload)) payload = payload.length === 1 ? payload[0] : null;
+  if (typeof payload === 'string') {
+    try { payload = JSON.parse(payload); } catch (e) { return null; }
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  if (typeof payload.ok !== 'boolean') return null;
+  return {
+    ok: payload.ok,
+    reason: typeof payload.reason === 'string' ? payload.reason : (payload.ok ? 'ok' : 'invalid'),
+    message: typeof payload.message === 'string' ? payload.message : '',
+    authorized: typeof payload.authorized === 'boolean' ? payload.authorized : undefined,
+  };
+}
+
+async function callInviteRpc(name, params) {
+  if (!CLOUD_INVITE_RPC_ENABLED) return { ok: false, reason: 'disabled', message: '当前版本未启用云端邀请码校验' };
+  if (!cloud || !cloud.database || typeof cloud.database.rpc !== 'function') {
+    return { ok: false, reason: 'rpc_unavailable', message: '邀请码校验服务不可用，请检查网络后重试' };
+  }
+  try {
+    const res = await cloud.database.rpc(name, params);
+    if (!res || res.error) return { ok: false, reason: 'rpc_error', message: inviteRpcErrorText(res && res.error) };
+    const payload = parseInviteRpcPayload(res.data);
+    if (!payload) return { ok: false, reason: 'bad_response', message: '邀请码校验返回异常，请稍后重试' };
+    return payload;
+  } catch (e) {
+    return { ok: false, reason: 'rpc_error', message: inviteRpcErrorText(e) };
+  }
+}
+
+function inviteResultMessage(result, fallback) {
+  const reason = result && result.reason;
+  const map = {
+    empty: '请输入邀请码后再注册',
+    invalid: '邀请码无效，请检查后重试',
+    disabled: '该邀请码已停用',
+    expired: '该邀请码已过期',
+    exhausted: '该邀请码使用次数已达上限',
+    phone_invalid: '手机号格式不正确',
+    already_authorized: '该手机号已授权',
+  };
+  if (map[reason]) return map[reason];
+  if (result && result.message) return result.message;
+  return fallback || '邀请码校验失败，请稍后重试';
+}
+
+async function checkPhoneAuthorizedCloud(phone) {
+  if (!CLOUD_INVITE_RPC_ENABLED) return { ok: false, reason: 'disabled', message: '当前版本未启用云端邀请码校验' };
+  const digits = normalizePhoneDigits(phone);
+  if (!/^1\d{10}$/.test(digits)) return { ok: false, reason: 'phone_invalid', message: '手机号格式不正确' };
+  const res = await callInviteRpc(INVITE_RPC_NAMES.check, { p_phone: digits });
+  if (!res.ok) return res;
+  if (typeof res.authorized !== 'boolean') return { ok: false, reason: 'bad_response', message: '邀请码校验返回异常，请稍后重试' };
+  return res;
+}
+
+async function validateInviteCodeCloud(phone, code) {
+  if (!CLOUD_INVITE_RPC_ENABLED) return { ok: false, reason: 'disabled', message: '当前版本未启用云端邀请码校验' };
+  const digits = normalizePhoneDigits(phone);
+  if (!/^1\d{10}$/.test(digits)) return { ok: false, reason: 'phone_invalid', message: '手机号格式不正确' };
+  const normalized = normalizeInviteCode(code);
+  if (normalized.length > 64) return { ok: false, reason: 'invalid', message: '邀请码无效，请检查后重试' };
+  return callInviteRpc(INVITE_RPC_NAMES.validate, { p_phone: digits, p_code: normalized });
+}
+
+async function authorizePhoneCloud(phone, code) {
+  if (!CLOUD_INVITE_RPC_ENABLED) return { ok: false, reason: 'disabled', message: '当前版本未启用云端邀请码校验' };
+  const digits = normalizePhoneDigits(phone);
+  if (!/^1\d{10}$/.test(digits)) return { ok: false, reason: 'phone_invalid', message: '手机号格式不正确' };
+  const normalized = normalizeInviteCode(code);
+  if (normalized.length > 64) return { ok: false, reason: 'invalid', message: '邀请码无效，请检查后重试' };
+  return callInviteRpc(INVITE_RPC_NAMES.authorize, { p_phone: digits, p_code: normalized });
+}
 
 function saveStateLocal() {
   try {
@@ -6910,7 +7060,7 @@ function stopLoginCountdown() {
 
 function nativeLoginFormDefault() {
   return {
-    channel: 'phone', identifier: '', code: '', password: '',
+    channel: 'phone', identifier: '', code: '', password: '', inviteCode: '',
     sent: false, verificationId: '', isExistingUser: null,
     cooldownUntil: 0, busy: '', error: '', info: '',
     showCredential: false, credential: '',
@@ -6990,9 +7140,12 @@ function otpLoginSheetHTML(reason) {
   const coolSec = cooling ? Math.ceil((f.cooldownUntil - Date.now()) / 1000) : 0;
   const sendLabel = f.busy === 'send' ? '发送中…' : (cooling ? `${coolSec}s 后重发` : (f.sent ? '重新获取' : '获取验证码'));
   const newUser = f.sent && f.isExistingUser === false;
-  const loginLabel = f.busy === 'verify'
-    ? '<span class="spinner" aria-hidden="true"></span> 正在登录…'
-    : (newUser ? '注册并登录' : '登录');
+  const needsInvite = isPhone && newUser && !isPhoneAuthorized(f.identifier);
+  const loginLabel = f.busy === 'invite'
+    ? '<span class="spinner" aria-hidden="true"></span> 正在校验邀请码…'
+    : f.busy === 'verify'
+      ? '<span class="spinner" aria-hidden="true"></span> 正在登录…'
+      : (newUser ? '注册并登录' : '登录');
   return `<div class="login-hero compact">
       <div class="login-mark bean">${beanSvg()}</div>
       <h2>登录食刻账号</h2>
@@ -7013,6 +7166,9 @@ function otpLoginSheetHTML(reason) {
       <button type="button" class="btn btn-outline login-code-btn" data-action="login-send-code" ${cooling || f.busy === 'send' || noCloud ? 'disabled' : ''}>${sendLabel}</button>
     </div>
     ${f.sent ? `<div class="login-sent-row"><span>${icon('check', 12)} ${esc(f.info || '验证码已发送')}</span><button type="button" class="link-btn" data-action="login-reset">${isPhone ? '更换手机号' : '更换邮箱'}</button></div>` : ''}
+    ${needsInvite ? `<label class="field-label" for="loginInvite">邀请码</label>
+      <input id="loginInvite" class="login-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="请输入邀请码" value="${esc(f.inviteCode || '')}" data-login-field="inviteCode">
+      <small class="login-field-hint">新手机号首次注册需要有效邀请码；已注册手机号直接登录，无需填写。</small>` : ''}
     ${newUser ? `<label class="field-label" for="loginPassword">设置密码（可选）</label>
       <input id="loginPassword" class="login-input" type="password" autocomplete="new-password" maxlength="64" placeholder="至少 8 位；留空则以后也用验证码登录" value="${esc(f.password)}" data-login-field="password">
       <small class="login-field-hint">首次登录会自动创建账号，本机记录会一并合并进来。</small>` : ''}
@@ -7073,9 +7229,7 @@ async function nativeLoginSendCode() {
     f.identifier = rawId;
     payload = { email: rawId };
   } else {
-    let digits = rawId.replace(/\D/g, '');
-    if (digits.length === 13 && digits.startsWith('86')) digits = digits.slice(2);
-    if (digits.length === 15 && digits.startsWith('0086')) digits = digits.slice(4);
+    const digits = normalizePhoneDigits(rawId);
     if (!/^1\d{10}$/.test(digits)) {
       f.error = '请输入正确的 11 位手机号';
       renderLoginSheet();
@@ -7109,10 +7263,27 @@ async function nativeLoginSendCode() {
     cur.password = '';
     cur.cooldownUntil = Date.now() + 60000;
     const masked = maskIdentifier(cur.channel, cur.identifier);
-    cur.info = cur.isExistingUser
-      ? `验证码已发送至 ${masked}，请输入收到的验证码`
-      : `验证码已发送至 ${masked}，首次登录将自动创建账号`;
+    if (cur.isExistingUser) {
+      cur.info = `验证码已发送至 ${masked}，请输入收到的验证码`;
+    } else if (cur.channel === 'phone' && isPhoneAuthorized(cur.identifier)) {
+      cur.info = `验证码已发送至 ${masked}，该手机号已授权，可直接注册登录`;
+    } else if (cur.channel === 'phone') {
+      cur.info = `验证码已发送至 ${masked}，新手机号首次注册需要邀请码`;
+    } else {
+      cur.info = `验证码已发送至 ${masked}，首次登录将自动创建账号`;
+    }
     renderLoginSheet();
+    // 私有版本：新手机号登录前向云端确认是否已授权，跨设备复用授权状态
+    if (cur.channel === 'phone' && !cur.isExistingUser && !isPhoneAuthorized(cur.identifier) && CLOUD_INVITE_RPC_ENABLED) {
+      const check = await checkPhoneAuthorizedCloud(cur.identifier);
+      const latest = ui.loginForm;
+      if (!latest || latest !== cur || ui.sheetType !== 'login') return;
+      if (check.ok && check.authorized) {
+        markPhoneAuthorized(cur.identifier);
+        cur.info = `验证码已发送至 ${masked}，该手机号已授权，可直接注册登录`;
+        renderLoginSheet();
+      }
+    }
   } catch (e) {
     const cur = ui.loginForm;
     if (!cur) return;
@@ -7130,8 +7301,30 @@ async function nativeLoginSubmit() {
   const code = String(f.code || '').replace(/\D/g, '');
   if (code.length < 4) { f.error = '请输入收到的验证码'; renderLoginSheet(); return; }
   const newUser = f.isExistingUser === false;
+  const isPhone = f.channel !== 'email';
+  const needsInvite = isPhone && newUser && !isPhoneAuthorized(f.identifier);
+  const invite = normalizeInviteCode(f.inviteCode);
+  f.inviteCode = invite;
+  if (needsInvite && !CLOUD_INVITE_RPC_ENABLED) {
+    if (!invite) { f.error = '请输入邀请码后再注册'; renderLoginSheet(); return; }
+    if (!isValidInviteCode(invite)) { f.error = '邀请码无效，请检查后重试'; renderLoginSheet(); return; }
+  }
   const pwd = String(f.password || '');
   if (newUser && pwd && pwd.length < 8) { f.error = '密码至少 8 位；不设置密码可以留空'; renderLoginSheet(); return; }
+  if (needsInvite && CLOUD_INVITE_RPC_ENABLED) {
+    f.busy = 'invite';
+    f.error = '';
+    renderLoginSheet();
+    const verify = await validateInviteCodeCloud(f.identifier, invite);
+    const cur = ui.loginForm;
+    if (!cur) return;
+    if (!verify.ok) {
+      cur.busy = '';
+      cur.error = inviteResultMessage(verify, '邀请码校验失败，请稍后重试');
+      renderLoginSheet();
+      return;
+    }
+  }
   f.busy = 'verify';
   f.error = '';
   renderLoginSheet();
@@ -7148,7 +7341,20 @@ async function nativeLoginSubmit() {
       renderLoginSheet();
       return;
     }
-    await completeNativeLogin(session);
+    if (session && session.user && isPhone) {
+      markPhoneAuthorized(f.identifier);
+      if (newUser && CLOUD_INVITE_RPC_ENABLED && invite) {
+        // 注册成功后再把手机号写入云端授权表；失败重试一次，不阻断已完成的登录
+        let authRes = await authorizePhoneCloud(f.identifier, invite);
+        if (!authRes.ok && authRes.reason !== 'already_authorized') {
+          authRes = await authorizePhoneCloud(f.identifier, invite);
+        }
+        if (!authRes.ok && authRes.reason !== 'already_authorized') {
+          console.warn('[invite] 云端手机号授权标记失败：', authRes);
+        }
+      }
+    }
+    await completeNativeLogin(session, { registered: newUser });
   } catch (e) {
     const cur = ui.loginForm;
     if (!cur) return;
@@ -7238,7 +7444,7 @@ async function nativeLoginUseCredential() {
   }
 }
 
-async function completeNativeLogin(session) {
+async function completeNativeLogin(session, opts) {
   if (!session || !session.user) {
     if (ui.loginForm) {
       ui.loginForm.busy = '';
@@ -7247,6 +7453,7 @@ async function completeNativeLogin(session) {
     }
     return;
   }
+  const registered = !!(opts && opts.registered);
   stopLoginCountdown();
   ui.loginForm = null;
   ui.loginBusy = false;
@@ -7260,7 +7467,7 @@ async function completeNativeLogin(session) {
   startPolling();
   syncNow();
   const nick = sanitizeNickname(state.profile.name);
-  showToast(`登录成功${nick ? ` · ${nick}` : ''}，正在同步数据`);
+  showToast(`${registered ? '注册成功' : '登录成功'}${nick ? ` · ${nick}` : ''}，正在同步数据`);
   ui.nicknamePrompted = false;
   maybePromptNickname();
 }
@@ -9465,6 +9672,9 @@ function onDocumentInput(e) {
     } else if (loginField === 'identifier') {
       if (ui.loginForm.channel === 'phone') t.value = String(t.value || '').replace(/[^\d\s+-]/g, '');
       ui.loginForm.identifier = t.value;
+    } else if (loginField === 'inviteCode') {
+      t.value = String(t.value || '').toUpperCase().replace(/\s+/g, '');
+      ui.loginForm.inviteCode = t.value;
     } else {
       ui.loginForm[loginField] = t.value;
     }

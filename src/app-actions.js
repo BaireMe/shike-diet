@@ -1383,7 +1383,7 @@ function stopLoginCountdown() {
 
 function nativeLoginFormDefault() {
   return {
-    channel: 'phone', identifier: '', code: '', password: '',
+    channel: 'phone', identifier: '', code: '', password: '', inviteCode: '',
     sent: false, verificationId: '', isExistingUser: null,
     cooldownUntil: 0, busy: '', error: '', info: '',
     showCredential: false, credential: '',
@@ -1463,9 +1463,12 @@ function otpLoginSheetHTML(reason) {
   const coolSec = cooling ? Math.ceil((f.cooldownUntil - Date.now()) / 1000) : 0;
   const sendLabel = f.busy === 'send' ? '发送中…' : (cooling ? `${coolSec}s 后重发` : (f.sent ? '重新获取' : '获取验证码'));
   const newUser = f.sent && f.isExistingUser === false;
-  const loginLabel = f.busy === 'verify'
-    ? '<span class="spinner" aria-hidden="true"></span> 正在登录…'
-    : (newUser ? '注册并登录' : '登录');
+  const needsInvite = isPhone && newUser && !isPhoneAuthorized(f.identifier);
+  const loginLabel = f.busy === 'invite'
+    ? '<span class="spinner" aria-hidden="true"></span> 正在校验邀请码…'
+    : f.busy === 'verify'
+      ? '<span class="spinner" aria-hidden="true"></span> 正在登录…'
+      : (newUser ? '注册并登录' : '登录');
   return `<div class="login-hero compact">
       <div class="login-mark bean">${beanSvg()}</div>
       <h2>登录食刻账号</h2>
@@ -1486,6 +1489,9 @@ function otpLoginSheetHTML(reason) {
       <button type="button" class="btn btn-outline login-code-btn" data-action="login-send-code" ${cooling || f.busy === 'send' || noCloud ? 'disabled' : ''}>${sendLabel}</button>
     </div>
     ${f.sent ? `<div class="login-sent-row"><span>${icon('check', 12)} ${esc(f.info || '验证码已发送')}</span><button type="button" class="link-btn" data-action="login-reset">${isPhone ? '更换手机号' : '更换邮箱'}</button></div>` : ''}
+    ${needsInvite ? `<label class="field-label" for="loginInvite">邀请码</label>
+      <input id="loginInvite" class="login-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="请输入邀请码" value="${esc(f.inviteCode || '')}" data-login-field="inviteCode">
+      <small class="login-field-hint">新手机号首次注册需要有效邀请码；已注册手机号直接登录，无需填写。</small>` : ''}
     ${newUser ? `<label class="field-label" for="loginPassword">设置密码（可选）</label>
       <input id="loginPassword" class="login-input" type="password" autocomplete="new-password" maxlength="64" placeholder="至少 8 位；留空则以后也用验证码登录" value="${esc(f.password)}" data-login-field="password">
       <small class="login-field-hint">首次登录会自动创建账号，本机记录会一并合并进来。</small>` : ''}
@@ -1546,9 +1552,7 @@ async function nativeLoginSendCode() {
     f.identifier = rawId;
     payload = { email: rawId };
   } else {
-    let digits = rawId.replace(/\D/g, '');
-    if (digits.length === 13 && digits.startsWith('86')) digits = digits.slice(2);
-    if (digits.length === 15 && digits.startsWith('0086')) digits = digits.slice(4);
+    const digits = normalizePhoneDigits(rawId);
     if (!/^1\d{10}$/.test(digits)) {
       f.error = '请输入正确的 11 位手机号';
       renderLoginSheet();
@@ -1582,10 +1586,27 @@ async function nativeLoginSendCode() {
     cur.password = '';
     cur.cooldownUntil = Date.now() + 60000;
     const masked = maskIdentifier(cur.channel, cur.identifier);
-    cur.info = cur.isExistingUser
-      ? `验证码已发送至 ${masked}，请输入收到的验证码`
-      : `验证码已发送至 ${masked}，首次登录将自动创建账号`;
+    if (cur.isExistingUser) {
+      cur.info = `验证码已发送至 ${masked}，请输入收到的验证码`;
+    } else if (cur.channel === 'phone' && isPhoneAuthorized(cur.identifier)) {
+      cur.info = `验证码已发送至 ${masked}，该手机号已授权，可直接注册登录`;
+    } else if (cur.channel === 'phone') {
+      cur.info = `验证码已发送至 ${masked}，新手机号首次注册需要邀请码`;
+    } else {
+      cur.info = `验证码已发送至 ${masked}，首次登录将自动创建账号`;
+    }
     renderLoginSheet();
+    // 私有版本：新手机号登录前向云端确认是否已授权，跨设备复用授权状态
+    if (cur.channel === 'phone' && !cur.isExistingUser && !isPhoneAuthorized(cur.identifier) && CLOUD_INVITE_RPC_ENABLED) {
+      const check = await checkPhoneAuthorizedCloud(cur.identifier);
+      const latest = ui.loginForm;
+      if (!latest || latest !== cur || ui.sheetType !== 'login') return;
+      if (check.ok && check.authorized) {
+        markPhoneAuthorized(cur.identifier);
+        cur.info = `验证码已发送至 ${masked}，该手机号已授权，可直接注册登录`;
+        renderLoginSheet();
+      }
+    }
   } catch (e) {
     const cur = ui.loginForm;
     if (!cur) return;
@@ -1603,8 +1624,30 @@ async function nativeLoginSubmit() {
   const code = String(f.code || '').replace(/\D/g, '');
   if (code.length < 4) { f.error = '请输入收到的验证码'; renderLoginSheet(); return; }
   const newUser = f.isExistingUser === false;
+  const isPhone = f.channel !== 'email';
+  const needsInvite = isPhone && newUser && !isPhoneAuthorized(f.identifier);
+  const invite = normalizeInviteCode(f.inviteCode);
+  f.inviteCode = invite;
+  if (needsInvite && !CLOUD_INVITE_RPC_ENABLED) {
+    if (!invite) { f.error = '请输入邀请码后再注册'; renderLoginSheet(); return; }
+    if (!isValidInviteCode(invite)) { f.error = '邀请码无效，请检查后重试'; renderLoginSheet(); return; }
+  }
   const pwd = String(f.password || '');
   if (newUser && pwd && pwd.length < 8) { f.error = '密码至少 8 位；不设置密码可以留空'; renderLoginSheet(); return; }
+  if (needsInvite && CLOUD_INVITE_RPC_ENABLED) {
+    f.busy = 'invite';
+    f.error = '';
+    renderLoginSheet();
+    const verify = await validateInviteCodeCloud(f.identifier, invite);
+    const cur = ui.loginForm;
+    if (!cur) return;
+    if (!verify.ok) {
+      cur.busy = '';
+      cur.error = inviteResultMessage(verify, '邀请码校验失败，请稍后重试');
+      renderLoginSheet();
+      return;
+    }
+  }
   f.busy = 'verify';
   f.error = '';
   renderLoginSheet();
@@ -1621,7 +1664,20 @@ async function nativeLoginSubmit() {
       renderLoginSheet();
       return;
     }
-    await completeNativeLogin(session);
+    if (session && session.user && isPhone) {
+      markPhoneAuthorized(f.identifier);
+      if (newUser && CLOUD_INVITE_RPC_ENABLED && invite) {
+        // 注册成功后再把手机号写入云端授权表；失败重试一次，不阻断已完成的登录
+        let authRes = await authorizePhoneCloud(f.identifier, invite);
+        if (!authRes.ok && authRes.reason !== 'already_authorized') {
+          authRes = await authorizePhoneCloud(f.identifier, invite);
+        }
+        if (!authRes.ok && authRes.reason !== 'already_authorized') {
+          console.warn('[invite] 云端手机号授权标记失败：', authRes);
+        }
+      }
+    }
+    await completeNativeLogin(session, { registered: newUser });
   } catch (e) {
     const cur = ui.loginForm;
     if (!cur) return;
@@ -1711,7 +1767,7 @@ async function nativeLoginUseCredential() {
   }
 }
 
-async function completeNativeLogin(session) {
+async function completeNativeLogin(session, opts) {
   if (!session || !session.user) {
     if (ui.loginForm) {
       ui.loginForm.busy = '';
@@ -1720,6 +1776,7 @@ async function completeNativeLogin(session) {
     }
     return;
   }
+  const registered = !!(opts && opts.registered);
   stopLoginCountdown();
   ui.loginForm = null;
   ui.loginBusy = false;
@@ -1733,7 +1790,7 @@ async function completeNativeLogin(session) {
   startPolling();
   syncNow();
   const nick = sanitizeNickname(state.profile.name);
-  showToast(`登录成功${nick ? ` · ${nick}` : ''}，正在同步数据`);
+  showToast(`${registered ? '注册成功' : '登录成功'}${nick ? ` · ${nick}` : ''}，正在同步数据`);
   ui.nicknamePrompted = false;
   maybePromptNickname();
 }
@@ -3938,6 +3995,9 @@ function onDocumentInput(e) {
     } else if (loginField === 'identifier') {
       if (ui.loginForm.channel === 'phone') t.value = String(t.value || '').replace(/[^\d\s+-]/g, '');
       ui.loginForm.identifier = t.value;
+    } else if (loginField === 'inviteCode') {
+      t.value = String(t.value || '').toUpperCase().replace(/\s+/g, '');
+      ui.loginForm.inviteCode = t.value;
     } else {
       ui.loginForm[loginField] = t.value;
     }

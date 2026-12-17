@@ -671,6 +671,146 @@ function incrementAiUsage() {
 /* ---------- local persistence ---------- */
 function stateKey(uid) { return uid ? `${STORAGE_PREFIX}${uid}` : `${STORAGE_PREFIX}guest`; }
 
+function normalizePhoneDigits(value) {
+  let digits = String(value || '').replace(/\D/g, '');
+  if (digits.length === 13 && digits.startsWith('86')) digits = digits.slice(2);
+  if (digits.length === 15 && digits.startsWith('0086')) digits = digits.slice(4);
+  return digits;
+}
+
+function normalizeInviteCode(value) {
+  return String(value || '').trim().toUpperCase();
+}
+
+function isValidInviteCode(value) {
+  const code = normalizeInviteCode(value);
+  if (!code) return false;
+  return INVITE_CODES.some((item) => normalizeInviteCode(item) === code);
+}
+
+function readAuthorizedPhones() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(AUTHORIZED_PHONES_KEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw.map((item) => normalizePhoneDigits(item)).filter((item) => /^1\d{10}$/.test(item));
+  } catch (e) {
+    return [];
+  }
+}
+
+function isPhoneAuthorized(phone) {
+  const digits = normalizePhoneDigits(phone);
+  return !!digits && readAuthorizedPhones().includes(digits);
+}
+
+function markPhoneAuthorized(phone) {
+  const digits = normalizePhoneDigits(phone);
+  if (!/^1\d{10}$/.test(digits)) return;
+  const list = readAuthorizedPhones();
+  if (list.includes(digits)) return;
+  list.push(digits);
+  try {
+    localStorage.setItem(AUTHORIZED_PHONES_KEY, JSON.stringify(list));
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------- cloud invite RPC (private edition only) ---------- */
+const INVITE_RPC_NAMES = Object.freeze({
+  check: 'is_phone_authorized',
+  validate: 'validate_invite_code',
+  authorize: 'authorize_phone_with_invite',
+});
+
+function inviteRpcErrorText(err) {
+  const code = String(err && (err.code || (err.error && err.error.code)) || '');
+  const msg = String(err && (err.message || err.error_description || (err.error && err.error.message)) || '');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return '网络不可用，请检查网络后重试';
+  if (code === 'PGRST202' || /could not find the function|function .* does not exist/i.test(msg)) {
+    return '云端邀请码校验尚未就绪，请稍后重试';
+  }
+  if (code === '42501' || /permission denied/i.test(msg)) return '没有权限校验邀请码，请联系管理员';
+  if (/failed to fetch|networkerror|network request failed|load failed|timeout|timed out/i.test(msg)) {
+    return '网络不可用或连接超时，请检查网络后重试';
+  }
+  return '邀请码校验失败，请稍后重试';
+}
+
+function parseInviteRpcPayload(raw) {
+  let payload = raw;
+  if (Array.isArray(payload)) payload = payload.length === 1 ? payload[0] : null;
+  if (typeof payload === 'string') {
+    try { payload = JSON.parse(payload); } catch (e) { return null; }
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  if (typeof payload.ok !== 'boolean') return null;
+  return {
+    ok: payload.ok,
+    reason: typeof payload.reason === 'string' ? payload.reason : (payload.ok ? 'ok' : 'invalid'),
+    message: typeof payload.message === 'string' ? payload.message : '',
+    authorized: typeof payload.authorized === 'boolean' ? payload.authorized : undefined,
+  };
+}
+
+async function callInviteRpc(name, params) {
+  if (!CLOUD_INVITE_RPC_ENABLED) return { ok: false, reason: 'disabled', message: '当前版本未启用云端邀请码校验' };
+  if (!cloud || !cloud.database || typeof cloud.database.rpc !== 'function') {
+    return { ok: false, reason: 'rpc_unavailable', message: '邀请码校验服务不可用，请检查网络后重试' };
+  }
+  try {
+    const res = await cloud.database.rpc(name, params);
+    if (!res || res.error) return { ok: false, reason: 'rpc_error', message: inviteRpcErrorText(res && res.error) };
+    const payload = parseInviteRpcPayload(res.data);
+    if (!payload) return { ok: false, reason: 'bad_response', message: '邀请码校验返回异常，请稍后重试' };
+    return payload;
+  } catch (e) {
+    return { ok: false, reason: 'rpc_error', message: inviteRpcErrorText(e) };
+  }
+}
+
+function inviteResultMessage(result, fallback) {
+  const reason = result && result.reason;
+  const map = {
+    empty: '请输入邀请码后再注册',
+    invalid: '邀请码无效，请检查后重试',
+    disabled: '该邀请码已停用',
+    expired: '该邀请码已过期',
+    exhausted: '该邀请码使用次数已达上限',
+    phone_invalid: '手机号格式不正确',
+    already_authorized: '该手机号已授权',
+  };
+  if (map[reason]) return map[reason];
+  if (result && result.message) return result.message;
+  return fallback || '邀请码校验失败，请稍后重试';
+}
+
+async function checkPhoneAuthorizedCloud(phone) {
+  if (!CLOUD_INVITE_RPC_ENABLED) return { ok: false, reason: 'disabled', message: '当前版本未启用云端邀请码校验' };
+  const digits = normalizePhoneDigits(phone);
+  if (!/^1\d{10}$/.test(digits)) return { ok: false, reason: 'phone_invalid', message: '手机号格式不正确' };
+  const res = await callInviteRpc(INVITE_RPC_NAMES.check, { p_phone: digits });
+  if (!res.ok) return res;
+  if (typeof res.authorized !== 'boolean') return { ok: false, reason: 'bad_response', message: '邀请码校验返回异常，请稍后重试' };
+  return res;
+}
+
+async function validateInviteCodeCloud(phone, code) {
+  if (!CLOUD_INVITE_RPC_ENABLED) return { ok: false, reason: 'disabled', message: '当前版本未启用云端邀请码校验' };
+  const digits = normalizePhoneDigits(phone);
+  if (!/^1\d{10}$/.test(digits)) return { ok: false, reason: 'phone_invalid', message: '手机号格式不正确' };
+  const normalized = normalizeInviteCode(code);
+  if (normalized.length > 64) return { ok: false, reason: 'invalid', message: '邀请码无效，请检查后重试' };
+  return callInviteRpc(INVITE_RPC_NAMES.validate, { p_phone: digits, p_code: normalized });
+}
+
+async function authorizePhoneCloud(phone, code) {
+  if (!CLOUD_INVITE_RPC_ENABLED) return { ok: false, reason: 'disabled', message: '当前版本未启用云端邀请码校验' };
+  const digits = normalizePhoneDigits(phone);
+  if (!/^1\d{10}$/.test(digits)) return { ok: false, reason: 'phone_invalid', message: '手机号格式不正确' };
+  const normalized = normalizeInviteCode(code);
+  if (normalized.length > 64) return { ok: false, reason: 'invalid', message: '邀请码无效，请检查后重试' };
+  return callInviteRpc(INVITE_RPC_NAMES.authorize, { p_phone: digits, p_code: normalized });
+}
+
 function saveStateLocal() {
   try {
     localStorage.setItem(stateKey(currentUid), JSON.stringify(state));

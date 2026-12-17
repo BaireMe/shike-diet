@@ -7,6 +7,7 @@ const CLOUD_TABLE = 'diet_state';
 const AI_DEFAULT_LIMIT = 8;
 const STORAGE_PREFIX = 'shike_state_v1_';
 const LAST_SESSION_KEY = 'shike_last_session_v1';
+const AUTHORIZED_PHONES_KEY = 'shike-authorized-phones-v1';
 const APP_ID = 'shike';
 
 /* publicConfig returned by WorkBuddy Cloud Service activation.
@@ -17,6 +18,15 @@ const PUBLIC_CONFIG = Object.freeze({
   oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
   publishableKey: 'wbpk_RVJ4Nc9Q5Kfo3AhMsP26Fq_csVjQ48WjNG4KvIeLAvV5BSJmkXHxqmb',
 });
+
+/* 新手机号首次验证码注册需要的邀请码（可配置多个；比较时忽略大小写与首尾空格）。
+   仅作为非私有版本的前端注册入口门槛；私有版本改由云数据库 RPC 校验，发布前请替换默认值。 */
+const INVITE_CODES = Object.freeze(['SHIKE2026']);
+
+/* 版本类型：private = 站长私有版本（使用个人云服务与云数据库邀请码 RPC）；
+   public / 其他版本 = 不调用私有云数据库 RPC，保持原有本地逻辑。 */
+const APP_EDITION = 'private';
+const CLOUD_INVITE_RPC_ENABLED = APP_EDITION === 'private';
 
 const MEALS = {
   breakfast: { label: '早餐', icon: 'sun', accent: '#c07a18', soft: '#fbf0dc' },

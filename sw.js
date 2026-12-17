@@ -1,6 +1,6 @@
 /* 食刻 PWA service worker: offline shell for the single-file app. */
 /* CACHE 由 scripts/build.mjs 按 index.html 内容哈希自动改写，内容一变缓存名就变。 */
-const CACHE = 'shike-shell-636876730e';
+const CACHE = 'shike-shell-7d66cc7f51';
 const SHELL = [
   './',
   './index.html',
