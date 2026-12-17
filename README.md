@@ -152,11 +152,4 @@ const PUBLIC_CONFIG = Object.freeze({
 
 - 页面视图与弹层都在 `src/app-views.js` / `src/app-actions.js` 中按函数组织；新增功能时可先在 `app-data.js` 补充常量与数据，再接入核心计算、视图与事件。
 - 本地状态合并规则集中在 `app-core.js` 的 `mergeStates`；改动同步字段时需同时考虑旧数据兼容与冲突合并。
-- `demo/craving-redesign.html` 是「我想吃」分析页改版前的独立设计原型，不参与构建，可保留作文档参考，也可以按需删除。
-
-## 仓库整理记录
-
-本次整理时：
-
-- 已清理：`android/.gradle/`、`android/app/build/`、`android/capacitor-cordova-android-plugins/build/` 等 Gradle 缓存/构建输出，以及 `dist/` 中旧版本 APK（仅保留最新本地安装包，不纳入版本控制）。
-- 已忽略：依赖、构建产物、签名密钥、本机路径/JDK 配置、WorkBuddy 本地工作区记录、内部应用标记、日志与系统/编辑器文件（完整规则见 `.gitignore`）。
+- `demo/craving-redesign.html` 是「我想吃」分析页改版前的独立设计原型，不参与构建，仅作设计参考。
